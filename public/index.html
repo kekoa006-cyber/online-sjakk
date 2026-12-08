@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sjakkvenner</title>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+:root{--bg:#101820;--panel:#1b2935;--panel2:#243746;--text:#edf3f6;--muted:#a9bac6;--accent:#83c75c;--light:#e9edda;--dark:#739552}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#233746,#101820 60%);color:var(--text);font:16px system-ui,Arial,sans-serif;min-height:100vh}
+button,input{font:inherit}button{border:0;border-radius:10px;padding:11px 15px;background:var(--accent);color:#142016;font-weight:750;cursor:pointer}button.secondary{background:#344b5c;color:var(--text)}button:disabled{opacity:.5;cursor:not-allowed}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px max(18px,calc((100vw - 1180px)/2));border-bottom:1px solid #ffffff18;background:#101820cc;position:sticky;top:0;z-index:5;backdrop-filter:blur(10px)}
+.brand{font-size:22px;font-weight:850;letter-spacing:-.6px}.brand span{color:var(--accent)}main{max-width:1180px;margin:26px auto;padding:0 18px}
+.layout{display:grid;grid-template-columns:minmax(280px,1fr) 330px;gap:22px;align-items:start}.panel{background:var(--panel);border:1px solid #ffffff12;border-radius:18px;padding:18px;box-shadow:0 18px 50px #0003}
+.auth{max-width:420px;margin:7vh auto}.auth h1{margin:0 0 6px}.muted{color:var(--muted);font-size:14px}.field{display:flex;flex-direction:column;gap:6px;margin:12px 0}.field input{width:100%;border:1px solid #526777;background:#101b24;color:white;padding:12px;border-radius:10px;outline:none}.field input:focus{border-color:var(--accent)}
+.tabs{display:flex;gap:8px;margin:15px 0}.tabs button{flex:1}.tabs .active{outline:2px solid var(--accent);background:#b5e28f}
+#board{width:min(100%,680px);aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border-radius:8px;overflow:hidden;box-shadow:0 18px 40px #0006;touch-action:manipulation;margin:auto}
+.square{position:relative;display:grid;place-items:center;min-width:0;min-height:0;cursor:pointer;user-select:none}.square.light{background:var(--light)}.square.dark{background:var(--dark)}.square.selected{background:#f6ed70!important}.square.last{box-shadow:inset 0 0 0 5px #f6e85b88}.square.target:after{content:"";width:27%;height:27%;border-radius:50%;background:#14201655;position:absolute}.square.capture:after{content:"";position:absolute;inset:5%;border:5px solid #14201666;border-radius:50%}
+.piece{font-family:"DejaVu Sans",serif;font-size:clamp(27px,7vw,66px);line-height:1;z-index:1;cursor:grab;filter:drop-shadow(0 2px 1px #0005);transition:transform .18s cubic-bezier(.2,.8,.2,1);animation:appear .12s ease-out}
+.piece.white{color:#fff;text-shadow:0 1px 2px #263238,1px 0 #263238,-1px 0 #263238}.piece.black{color:#17212a;text-shadow:0 1px 1px #fff8}
+@keyframes appear{from{transform:scale(.78);opacity:.65}to{transform:scale(1);opacity:1}}
+.board-wrap{max-width:680px;margin:auto}.board-top,.board-bottom{display:flex;justify-content:space-between;align-items:center;padding:10px 2px;color:var(--muted);font-size:14px}.status{font-weight:700;color:var(--accent);min-height:24px;margin:10px 0}
+.friend-row,.request-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #ffffff12}.dot{display:inline-block;width:8px;height:8px;background:#83c75c;border-radius:50%;margin-right:7px}
+.chat-log{height:150px;overflow:auto;background:#101b24;border-radius:10px;padding:9px;font-size:13px;margin:8px 0}.chat-line{margin:5px 0;overflow-wrap:anywhere}.chat-line strong{color:var(--accent)}.chat-compose{display:flex;gap:6px}.chat-compose input{min-width:0;flex:1;border:1px solid #526777;background:#101b24;color:white;padding:10px;border-radius:9px}.notice{background:#344b5c;border-radius:10px;padding:10px;margin:10px 0;color:#fff}.hidden{display:none!important}.side-title{margin:4px 0 10px}.small{font-size:12px;color:var(--muted)}#history{max-height:170px;overflow:auto;color:var(--muted);font-size:13px;line-height:1.8}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.side{display:grid;grid-template-columns:1fr 1fr;gap:14px}.side .panel{min-width:0}}@media(max-width:560px){main{margin:12px auto;padding:0 10px}.panel{padding:13px}.side{grid-template-columns:1fr}.brand{font-size:19px}header{padding:12px}.piece{font-size:clamp(26px,10vw,52px)}}
+</style>
+</head>
+<body>
+<header><div class="brand">♟ <span>Sjakk</span>venner</div><div id="headerUser" class="muted">Spill med venner</div></header>
+<main>
+<section id="auth" class="panel auth">
+<h1>Velkommen til Sjakkvenner</h1><p class="muted">Lag en konto eller logg inn for å spille med venner.</p>
+<div class="tabs"><button id="loginTab" class="active">Logg inn</button><button id="registerTab" class="secondary">Lag konto</button></div>
+<div class="field"><label>Brukernavn</label><input id="username" maxlength="18" autocomplete="username" placeholder="f.eks. sjakkmester"></div>
+<div class="field"><label>Passord</label><input id="password" type="password" autocomplete="current-password" placeholder="Minst 8 tegn"></div>
+<button id="authButton" style="width:100%">Logg inn</button><p id="authMessage" class="muted"></p>
+</section>
+<section id="app" class="hidden">
+<div class="layout">
+<div class="panel">
+<div class="board-wrap">
+<div class="board-top"><span id="blackName">Svart</span><span id="blackClock">10:00</span></div>
+<div id="board" aria-label="Sjakkbrett"></div>
+<div class="board-bottom"><span id="whiteName">Hvit</span><span id="whiteClock">10:00</span></div>
+</div>
+<div id="gameStatus" class="status">Legg til en venn og inviter til spill.</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="secondary" id="flip">Snu brettet</button><button class="secondary" id="newLocal">Nytt lokalt brett</button></div>
+<h3 style="margin:16px 0 6px">Spillchat</h3><div id="gameChat" class="chat-log" aria-live="polite">Chatten åpnes når partiet starter.</div>
+<div class="chat-compose"><input id="gameChatInput" maxlength="300" placeholder="Melding til motspilleren…"><button id="sendGameChat">Send</button></div>
+<p class="small">Trekk kontrolleres med sjakkreglene. Velg en brikke og trykk på ruten den skal flyttes til.</p>
+</div>
+<aside class="side">
+<div class="panel">
+<h3 class="side-title">Finn et parti</h3>
+<div class="field"><label for="timeControl">Tidskontroll</label><select id="timeControl" style="width:100%;padding:11px;border-radius:10px;background:#101b24;color:white;border:1px solid #526777">
+<optgroup label="Bullet"><option value="bullet1">1 minutt</option><option value="bullet2">2 minutter</option></optgroup>
+<optgroup label="Blitz"><option value="blitz3">3 minutter</option><option value="blitz5">5 minutter</option></optgroup>
+<optgroup label="Hurtigsjakk"><option value="rapid10" selected>10 minutter</option><option value="rapid15">15 minutter</option></optgroup>
+<option value="untimed">Vanlig sjakk – uten klokke</option></select></div>
+<button id="findGame" style="width:100%">Søk etter parti</button><button id="cancelSearch" class="secondary hidden" style="width:100%;margin-top:7px">Avbryt søk</button><p id="queueStatus" class="muted"></p>
+</div>
+<div class="panel">
+<h3 class="side-title">Finn venner</h3><div class="field"><label>Brukernavn</label><input id="friendName" placeholder="Søk etter brukernavn"></div><button id="addFriend" style="width:100%">Send venneforespørsel</button><div id="friendMessage" class="muted" style="margin-top:8px"></div>
+<h3>Venneforespørsler</h3><div id="requests" class="muted">Laster …</div>
+</div>
+<div class="panel">
+<h3 class="side-title">Venneliste</h3><div id="friends" class="muted">Laster …</div>
+<h3>Trekkhistorikk</h3><div id="history">Ingen trekk ennå.</div>
+<h3>Chat med venner</h3><div id="chatFriendLabel" class="small">Velg Chat ved en venn.</div>
+<div id="friendChat" class="chat-log" aria-live="polite">Velg en venn for å åpne chatten.</div>
+<div class="chat-compose"><input id="friendChatInput" maxlength="500" placeholder="Skriv en melding…"><button id="sendFriendChat">Send</button></div>
+<button class="secondary" id="logout" style="width:100%;margin-top:14px">Logg ut</button>
+</div>
+</aside>
+</div>
+</section>
+<div id="incoming" class="notice hidden"></div><div id="globalNotice" class="notice hidden"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let mode="login",me=null,socket=null,chess=null,gameId=null,myColor="w",selected=null,targets=[],flipped=false,lastMove=null,onlineUsers=[],selectedFriend=null;
+const glyph={wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
+function message(id,text){$(id).textContent=text}
+function showNotice(text){$("globalNotice").textContent=text;$("globalNotice").classList.remove("hidden");setTimeout(()=>$("globalNotice").classList.add("hidden"),4000)}
+$("loginTab").onclick=()=>setMode("login");$("registerTab").onclick=()=>setMode("register");
+function setMode(m){mode=m;$("loginTab").className=m==="login"?"":"secondary";$("registerTab").className=m==="register"?"":"secondary";$("authButton").textContent=m==="login"?"Logg inn":"Opprett konto";$("password").autocomplete=m==="login"?"current-password":"new-password";message("authMessage","")}
+$("authButton").onclick=async()=>{
+ const username=$("username").value,password=$("password").value;
+ try{const r=await fetch("/api/"+(mode==="login"?"login":"register"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})});const d=await r.json();if(!r.ok)throw Error(d.error);me=d.user;enterApp()}catch(e){message("authMessage",e.message)}
+};
+async function enterApp(){ $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("headerUser").textContent="@"+me.username;chess=new Chess();draw();await loadSocial();connectSocket();}
+async function checkLogin(){try{const r=await fetch("/api/me");if(r.ok){me=(await r.json()).user;enterApp()}}catch{}}
+$("logout").onclick=async()=>{await fetch("/api/logout",{method:"POST"});location.reload()};
+async function loadSocial(){await Promise.all([loadFriends(),loadRequests()])}
+async function loadFriends(){const r=await fetch("/api/friends");if(!r.ok)return;const d=await r.json();$("friends").innerHTML="";if(!d.friends.length){$("friends").textContent="Ingen venner ennå.";return}d.friends.forEach(f=>{const row=document.createElement("div");row.className="friend-row";const left=document.createElement("span");left.textContent="@"+f.username;const right=document.createElement("span");right.style.display="flex";right.style.gap="6px";const online=onlineUsers.includes(f.username);const state=document.createElement("span");state.className="small";state.textContent=online?"● Pålogget":"○ Avlogget";const invite=document.createElement("button");invite.textContent="Spill";invite.disabled=!online;invite.onclick=()=>socket?.emit("game:invite",{username:f.username,controlId:$("timeControl").value});
+const chat=document.createElement("button");chat.className="secondary";chat.textContent="Chat";chat.onclick=()=>openFriendChat(f.username);right.append(state,invite,chat);row.append(left,right);$("friends").append(row)})}
+async function loadRequests(){const r=await fetch("/api/requests");if(!r.ok)return;const d=await r.json();$("requests").innerHTML="";if(!d.requests.length){$("requests").textContent="Ingen nye forespørsler.";return}d.requests.forEach(q=>{const row=document.createElement("div");row.className="request-row";const label=document.createElement("span");label.textContent="@"+q.username;const b=document.createElement("button");b.textContent="Godta";b.onclick=async()=>{const x=await fetch("/api/friends/accept",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:q.id})});const j=await x.json();if(!x.ok)showNotice(j.error);await loadSocial()};row.append(label,b);$("requests").append(row)})}
+$("addFriend").onclick=async()=>{const r=await fetch("/api/friends/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("friendName").value})});const d=await r.json();message("friendMessage",d.message||d.error);};
+function connectSocket(){socket=io();socket.on("connect",()=>{});socket.on("presence",users=>{onlineUsers=users;loadFriends()});socket.on("notice",showNotice);socket.on("game:incoming",d=>{$("incoming").classList.remove("hidden");$("incoming").innerHTML="";const t=document.createElement("span");t.textContent="@"+d.from+" vil spille ("+d.control+"). ";const b=document.createElement("button");b.textContent="Godta spill";b.onclick=()=>{gameId=d.gameId;socket.emit("game:accept",{gameId});$("incoming").classList.add("hidden")};$("incoming").append(t,b)});socket.on("game:started",d=>{gameId=d.gameId;myColor=d.youAre;chess=new Chess();selected=null;draw();message("gameStatus","Spill mot @"+(myColor==="w"?d.players.b:d.players.w)+" · "+d.control);$("gameChat").textContent="";});socket.on("game:update",d=>{chess.load(d.fen);selected=null;targets=[];draw();message("gameStatus",d.result||d.status);$("whiteName").textContent="♙ "+d.players.w;$("blackName").textContent="♟ "+d.players.b;
+if(d.clocks){$("whiteClock").textContent=formatClock(d.clocks.w);$("blackClock").textContent=formatClock(d.clocks.b);}$("history").textContent=d.history.length?d.history.map((m,i)=>(i%2===0?Math.floor(i/2)+1+". ":"")+m).join("  "):"Ingen trekk ennå.";}); 
+socket.on("queue:status",d=>{if(d.status==="waiting"){message("queueStatus","Søker etter "+d.label+"…");$("findGame").classList.add("hidden");$("cancelSearch").classList.remove("hidden")}else{message("queueStatus",d.status==="matched"?"Motstander funnet!":"");$("findGame").classList.remove("hidden");$("cancelSearch").classList.add("hidden")}});
+socket.on("game:clock",c=>{$("whiteClock").textContent=formatClock(c.w);$("blackClock").textContent=formatClock(c.b)});
+socket.on("chat:game",m=>appendChat("gameChat",m.from,m.body));
+socket.on("chat:friend",m=>{if(selectedFriend && m.from_username===selectedFriend)appendChat("friendChat",m.from_username,m.body);});
+}
+function formatClock(ms){const sec=Math.max(0,Math.ceil(ms/1000));return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0")}
+function appendChat(id,name,body){const box=$(id),line=document.createElement("div"),strong=document.createElement("strong");strong.textContent=name+": ";line.className="chat-line";line.append(strong,document.createTextNode(body));box.append(line);box.scrollTop=box.scrollHeight}
+async function openFriendChat(username){selectedFriend=username;$("chatFriendLabel").textContent="Chat med @"+username;$("friendChat").textContent="Laster meldinger…";try{const r=await fetch("/api/chat/"+encodeURIComponent(username));const d=await r.json();if(!r.ok)throw Error(d.error);$("friendChat").textContent="";d.messages.forEach(m=>appendChat("friendChat",m.from_username,m.body));}catch(e){$("friendChat").textContent=e.message}}
+$("sendFriendChat").onclick=async()=>{if(!selectedFriend)return showNotice("Velg en venn først.");const input=$("friendChatInput"),body=input.value.trim();if(!body)return;const r=await fetch("/api/chat/"+encodeURIComponent(selectedFriend),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({body})});const d=await r.json();if(!r.ok)return showNotice(d.error);appendChat("friendChat",me.username,d.message.body);input.value=""};
+$("friendChatInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendFriendChat").click()});
+$("sendGameChat").onclick=()=>{const input=$("gameChatInput"),body=input.value.trim();if(!body||!gameId||!socket)return;socket.emit("chat:game",{gameId,body});input.value=""};
+$("gameChatInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendGameChat").click()});
+$("findGame").onclick=()=>socket?.emit("queue:join",{controlId:$("timeControl").value});
+$("cancelSearch").onclick=()=>socket?.emit("queue:leave");
+function draw(){const board=$("board");board.innerHTML="";const files=flipped?["h","g","f","e","d","c","b","a"]:["a","b","c","d","e","f","g","h"];const ranks=flipped?[1,2,3,4,5,6,7,8]:[8,7,6,5,4,3,2,1];for(let ri=0;ri<8;ri++)for(let fi=0;fi<8;fi++){const sq=files[fi]+ranks[ri],piece=chess.get(sq),el=document.createElement("div");el.className="square "+((ri+fi)%2===0?"light":"dark");if(selected===sq)el.classList.add("selected");if(lastMove&&(lastMove.from===sq||lastMove.to===sq))el.classList.add("last");if(targets.includes(sq))el.classList.add(piece?"capture":"target");if(piece){const p=document.createElement("span");p.className="piece "+(piece.color==="w"?"white":"black");p.textContent=glyph[piece.color+piece.type];el.append(p)}el.onclick=()=>clickSquare(sq);board.append(el)}}
+function clickSquare(sq){if(!gameId){message("gameStatus","Inviter en venn for å starte et nettspill.");return}if(chess.game_over())return;const piece=chess.get(sq);if(selected&&targets.includes(sq)){makeMove(selected,sq);return}if(piece&&piece.color===chess.turn()&&(!socket||myColor===chess.turn())){selected=sq;targets=chess.moves({square:sq,verbose:true}).map(m=>m.to);draw()}else{selected=null;targets=[];draw()}}
+function makeMove(from,to){socket.emit("game:move",{gameId,from,to,promotion:"q"});lastMove={from,to};selected=null;targets=[];draw()}
+$("flip").onclick=()=>{flipped=!flipped;draw()};
+$("newLocal").onclick=()=>{gameId=null;chess=new Chess();selected=null;targets=[];lastMove=null;draw();message("gameStatus","Lokalt øvingsbrett – inviter en venn for nettspill.")};
+checkLogin();
+</script>
+</body></html>
